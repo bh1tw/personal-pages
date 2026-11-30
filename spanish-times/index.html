@@ -161,6 +161,10 @@ table.ref .accent{color:var(--fact);font-weight:700}
 .rm .n{font-weight:700;font-size:14px}
 .rm .f{font-family:var(--font-m);font-size:12px;color:var(--muted)}
 .rm .l{font-size:11px;letter-spacing:.06em;text-transform:uppercase;font-weight:700;color:var(--c)}
+.credit{text-align:center;font-size:13.5px;color:var(--muted);padding-top:8px}
+.credit .heart{color:var(--fact)}
+.credit a{color:var(--ink);font-weight:700;text-decoration:none;border-bottom:1.5px solid var(--line-strong)}
+.credit a:hover{border-bottom-color:var(--fact)}
 @media (prefers-reduced-motion: reduce){*{transition:none!important;scroll-behavior:auto!important}}
 </style>
 <style>body{margin:0}[hidden]{display:none!important}</style>
@@ -206,6 +210,7 @@ table.ref .accent{color:var(--fact);font-weight:700}
     <p class="sub">Места на схеме уже размечены. Когда пройдёте новое время, откройте его и нажмите «Отметить как пройденное»: оно станет сплошным. Отметки хранятся только в этом браузере.</p>
     <div id="roadmap" class="roadmap-group"></div>
   </div>
+  <footer class="credit">Hecho con <span class="heart" aria-label="amor">♥</span> por Nikita Bityutskiy · <a href="https://t.me/bhitw" target="_blank" rel="noopener">@bhitw</a></footer>
 </div>
 
 <div class="tip" id="tip" role="tooltip"></div>
