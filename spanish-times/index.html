@@ -1,0 +1,840 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Карта испанских времён</title>
+<meta name="description" content="Интерактивный таймлайн испанских времён: время × тип действия, подсказки, разбор с формами и примерами.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Manrope:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one wide time × aspect grid (time left→right, aspect top→bottom), detail panel under it, then story, chooser, reference cards, roadmap */
+:root{
+  --bg:#f2f3ef; --surface:#ffffff; --ink:#1b1f23; --muted:#5d6670; --line:#dfe2da; --line-strong:#c9cec3;
+  --zone-open:#f6f1e3;
+  --fact:#c3374a; --bgc:#b67b06; --proc:#0e7887; --plan:#6a4e9e; --subj:#7b838c;
+  --font-d:'Bricolage Grotesque', 'Segoe UI', system-ui, sans-serif;
+  --font-b:'Manrope', 'Segoe UI', system-ui, sans-serif;
+  --font-m:'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-b);font-size:15px;line-height:1.55;
+  padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px));padding-block:28px 64px}
+.wrap{max-width:1240px;margin:0 auto;display:flex;flex-direction:column;gap:28px}
+h1,h2,h3{font-family:var(--font-d);text-wrap:balance;margin:0;line-height:1.15}
+h1{font-size:clamp(28px,4.2vw,44px);font-weight:800;letter-spacing:-.02em}
+h2{font-size:24px;font-weight:700}
+h3{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-family:var(--font-b)}
+p{margin:0}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--proc);outline-offset:2px}
+
+/* header */
+.head{display:flex;flex-wrap:wrap;gap:16px 40px;align-items:flex-end;justify-content:space-between}
+.head .lead{max-width:62ch;color:var(--muted);margin-top:10px}
+.head .lead b{color:var(--ink);font-weight:600}
+.controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.toggle{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--line-strong);border-radius:999px;background:var(--surface);cursor:pointer;font-size:13px;font-weight:600}
+.toggle input{accent-color:var(--proc);margin:0}
+.count{font-size:13px;color:var(--muted)}
+.count b{color:var(--ink);font-variant-numeric:tabular-nums}
+
+/* legend */
+.legend{display:flex;flex-wrap:wrap;gap:8px 22px;font-size:13px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:8px}
+.legend svg{flex:none}
+
+/* chart */
+.chart-card{background:var(--surface);border:1px solid var(--line-strong);border-radius:14px;position:relative}
+.chart-scroll{overflow-x:auto;border-radius:14px}
+.chart-scroll svg{display:block;width:100%;min-width:1060px;height:auto}
+.scroll-hint{display:none;font-size:12px;color:var(--muted);padding:8px 14px 0}
+@media (max-width:1080px){.scroll-hint{display:block}}
+.chart-note{font-size:12.5px;color:var(--muted);padding:0 16px 12px}
+svg text{font-family:var(--font-b)}
+.zone-ru{font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;fill:var(--ink)}
+.zone-es{font-size:11.5px;font-style:italic;fill:var(--muted)}
+.lane-ru{font-size:14px;font-weight:700;fill:var(--ink);font-family:var(--font-d)}
+.lane-es{font-size:12px;fill:var(--muted);font-style:italic}
+.lane-label{cursor:help}
+.t-lbl{font-size:13px}
+.t-lbl .nm{font-weight:700;fill:var(--ink)}
+.t-lbl .fm{font-family:var(--font-m);font-size:12px;fill:var(--muted)}
+.tense.next .t-lbl .fm{fill:var(--subj)}
+.tense{cursor:pointer;transition:opacity .2s}
+.tense .hit{fill-opacity:0;stroke-opacity:0;transition:fill-opacity .15s, stroke-opacity .15s}
+.tense:hover .hit,.tense:focus-visible .hit{fill-opacity:.06;stroke-opacity:.25}
+.tense.sel .hit{fill-opacity:.08;stroke-opacity:.45}
+.tense:focus{outline:none}
+svg.focus .tense:not(.sel):not(.rel){opacity:.2}
+svg.spot .tense:not(.lit){opacity:.18}
+svg.spot .tense.lit .hit{fill-opacity:.12;stroke-opacity:.6}
+svg.spot .rel-layer{display:none}
+.now-label{font-size:11px;font-weight:700;letter-spacing:.12em;fill:var(--surface)}
+.ref-label{font-size:11px;fill:var(--muted)}
+.rel-path{fill:none;stroke:var(--ink);stroke-width:1.6;stroke-dasharray:5 4}
+.rel-label{font-size:12px;font-weight:700;fill:var(--ink);paint-order:stroke;stroke:var(--surface);stroke-width:5px;stroke-linejoin:round}
+
+/* tooltip */
+.tip{position:fixed;z-index:50;max-width:300px;pointer-events:none;background:var(--ink);color:var(--surface);border-radius:10px;padding:11px 13px;font-size:13px;line-height:1.45;box-shadow:0 8px 28px rgba(0,0,0,.22);opacity:0;transform:translateY(4px);transition:opacity .12s, transform .12s}
+.tip.on{opacity:1;transform:none}
+.tip .k{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;opacity:.7;font-weight:700}
+.tip .n{font-family:var(--font-d);font-weight:700;font-size:16px;margin:2px 0 1px}
+.tip .f{font-family:var(--font-m);font-size:12px;opacity:.85;margin:4px 0 6px}
+.tip .h{opacity:.65;font-size:12px;margin-top:6px}
+
+/* detail */
+.detail{background:var(--surface);border:1px solid var(--line-strong);border-radius:14px;overflow:hidden}
+.d-top{padding:22px 24px 18px;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:14px 28px;justify-content:space-between;align-items:flex-start;
+  background:linear-gradient(90deg, color-mix(in srgb, var(--c) 10%, transparent), transparent 70%)}
+.d-title{min-width:0}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:3px 9px;border-radius:999px;border:1px solid var(--line-strong);color:var(--muted)}
+.chip.lane{color:var(--c);border-color:color-mix(in srgb, var(--c) 45%, transparent)}
+.chip.done{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+.d-title h2{font-size:clamp(24px,3vw,32px)}
+.d-title .ru{color:var(--muted);margin-top:4px}
+.formula{font-family:var(--font-m);font-size:14px;background:var(--bg);border:1px solid var(--line);border-left:3px solid var(--c);border-radius:8px;padding:10px 14px;max-width:440px}
+.formula small{display:block;font-family:var(--font-b);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:700;margin-bottom:3px}
+.d-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:0}
+.d-col{padding:20px 24px;display:flex;flex-direction:column;gap:20px;min-width:0}
+.d-col + .d-col{border-left:1px solid var(--line)}
+@media (max-width:820px){.d-body{grid-template-columns:minmax(0,1fr)}.d-col + .d-col{border-left:0;border-top:1px solid var(--line)}}
+.d-col section{display:flex;flex-direction:column;gap:8px}
+ul.when{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px}
+ul.when li::marker{color:var(--c)}
+.markers{display:flex;flex-wrap:wrap;gap:6px}
+.markers span{font-style:italic;font-size:13.5px;padding:3px 10px;border-radius:6px;background:color-mix(in srgb, var(--c) 9%, var(--surface));border:1px solid color-mix(in srgb, var(--c) 22%, transparent)}
+.examples{display:flex;flex-direction:column;gap:10px;margin:0;padding:0;list-style:none}
+.examples li{padding-left:12px;border-left:2px solid color-mix(in srgb, var(--c) 40%, transparent)}
+.examples .es{font-size:15.5px}
+.examples .es b{color:var(--c);font-weight:700}
+.examples .ru{color:var(--muted);font-size:13.5px}
+.contrast{background:var(--bg);border-radius:10px;padding:12px 14px;font-size:14px;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.linkbtn{background:none;border:0;padding:0;cursor:pointer;color:var(--proc);font-weight:700;font-size:13.5px;text-decoration:underline;text-underline-offset:3px}
+.note{font-size:13.5px;color:var(--muted);background:var(--bg);border-radius:10px;padding:10px 14px}
+.note b{color:var(--ink)}
+.tbl-scroll{overflow-x:auto}
+table.forms{border-collapse:collapse;width:100%;font-size:13.5px}
+table.forms th,table.forms td{text-align:left;padding:6px 10px 6px 0;border-bottom:1px solid var(--line);white-space:nowrap}
+table.forms th{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:700}
+table.forms td.p{color:var(--muted);font-size:12.5px}
+table.forms td.v{font-family:var(--font-m);font-size:13px}
+table.forms td.v b{color:var(--c);font-weight:600}
+.banner{margin:16px 24px 0;padding:12px 14px;border:1px dashed var(--line-strong);border-radius:10px;font-size:14px;color:var(--muted);display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between}
+.btn{cursor:pointer;border:1px solid var(--ink);background:var(--ink);color:var(--surface);border-radius:999px;padding:7px 14px;font-size:13px;font-weight:700}
+.btn.ghost{background:transparent;color:var(--ink)}
+
+/* lower sections */
+.lower{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px}
+@media (max-width:900px){.lower{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--surface);border:1px solid var(--line-strong);border-radius:14px;padding:20px 22px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.card > p.sub{color:var(--muted);font-size:14px;margin-top:-6px}
+.story{font-size:17px;line-height:1.9;max-width:62ch}
+.frag{cursor:pointer;border-radius:4px;padding:1px 2px;background:color-mix(in srgb, var(--c) 12%, transparent);border-bottom:2px solid var(--c);transition:background .15s}
+.frag:hover,.frag:focus-visible{background:color-mix(in srgb, var(--c) 26%, transparent)}
+.chooser{display:flex;flex-direction:column;gap:0;margin:0;padding:0;list-style:none}
+.chooser li + li{border-top:1px solid var(--line)}
+.chooser button{display:flex;width:100%;justify-content:space-between;align-items:center;gap:14px;text-align:left;background:none;border:0;padding:11px 0;cursor:pointer}
+.chooser .q{font-size:14px}
+.chooser .q i{color:var(--muted)}
+.chooser .a{flex:none;font-family:var(--font-m);font-size:12.5px;font-weight:600;color:var(--c);padding:3px 8px;border-radius:6px;background:color-mix(in srgb, var(--c) 11%, transparent)}
+.chooser button:hover .q{text-decoration:underline;text-underline-offset:3px}
+
+table.ref{border-collapse:collapse;width:100%;font-size:14px}
+table.ref th{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:700;text-align:left;padding:0 12px 8px 0;border-bottom:1px solid var(--line-strong)}
+table.ref td{padding:10px 12px 10px 0;border-bottom:1px solid var(--line);vertical-align:top}
+table.ref tr:last-child td{border-bottom:0}
+table.ref .verb{font-weight:700;white-space:nowrap}
+table.ref .es{font-family:var(--font-m);font-size:13px;white-space:nowrap}
+table.ref .es.imp{color:var(--bgc)}
+table.ref .es.ind{color:var(--fact)}
+table.ref .es.alt{color:var(--proc)}
+table.ref .ru{display:block;color:var(--muted);font-size:13px;font-family:var(--font-b);white-space:normal}
+table.ref .accent{color:var(--fact);font-weight:700}
+
+.roadmap-group{display:flex;flex-direction:column;gap:8px}
+.roadmap{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.rm{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;cursor:pointer;background:var(--bg);border:1px dashed var(--line-strong);border-radius:10px;padding:10px 12px}
+.rm.learned{border-style:solid;border-color:color-mix(in srgb, var(--c) 45%, transparent)}
+.rm .n{font-weight:700;font-size:14px}
+.rm .f{font-family:var(--font-m);font-size:12px;color:var(--muted)}
+.rm .l{font-size:11px;letter-spacing:.06em;text-transform:uppercase;font-weight:700;color:var(--c)}
+@media (prefers-reduced-motion: reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+<style>body{margin:0}[hidden]{display:none!important}</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="head">
+    <div>
+      <h1>Карта испанских времён</h1>
+      <p class="lead">Слева направо — <b>время</b>: от «ещё раньше» до будущего. Сверху вниз — <b>что мы говорим о действии</b>: факт, фон, процесс или план. Наведите на время, чтобы увидеть подсказку. Нажмите, чтобы увидеть его связи на схеме и разбор с формами и примерами.</p>
+    </div>
+    <div class="controls">
+      <label class="toggle" for="showNext"><input type="checkbox" id="showNext"> Показывать то, что ещё впереди</label>
+      <span class="count" id="count" hidden></span>
+    </div>
+  </header>
+
+  <div class="legend" id="legend" aria-label="Обозначения"></div>
+
+  <div class="chart-card">
+    <p class="scroll-hint">Схема шире экрана — прокрутите её вбок.</p>
+    <div class="chart-scroll"><svg id="chart" role="group" aria-label="Таймлайн времён"></svg></div>
+    <p class="chart-note">Нажмите на время, чтобы увидеть, с чем оно связано. Клик по пустому месту снимает выделение.</p>
+  </div>
+
+  <div id="detail" class="detail" aria-live="polite"></div>
+
+  <div class="lower">
+    <div class="card">
+      <h2>Одна история — все времена</h2>
+      <p class="sub">Наведите на выделенный кусок: на схеме подсветится его время, а в подсказке будет перевод. Нажмите, чтобы открыть разбор.</p>
+      <p class="story" id="story"></p>
+    </div>
+    <div class="card">
+      <h2>Какое прошедшее выбрать</h2>
+      <p class="sub">Задайте себе вопрос про действие и нажмите на подходящий.</p>
+      <ul class="chooser" id="chooser"></ul>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Что дальше</h2>
+    <p class="sub">Места на схеме уже размечены. Когда пройдёте новое время, откройте его и нажмите «Отметить как пройденное»: оно станет сплошным. Отметки хранятся только в этом браузере.</p>
+    <div id="roadmap" class="roadmap-group"></div>
+  </div>
+</div>
+
+<div class="tip" id="tip" role="tooltip"></div>
+
+<script>
+(function(){
+const P = ['yo','tú','él / ella / usted','nosotros','vosotros','ellos / ustedes'];
+const S = (stem, ends) => ends.map(e => stem + '<b>' + e + '</b>');
+const A = (aux, w) => aux.map(x => '<b>' + x + '</b> ' + w);
+const AUX = {
+  he:['he','has','ha','hemos','habéis','han'],
+  habia:['había','habías','había','habíamos','habíais','habían'],
+  voy:['voy a','vas a','va a','vamos a','vais a','van a'],
+  iba:['iba a','ibas a','iba a','íbamos a','ibais a','iban a'],
+  estoy:['estoy','estás','está','estamos','estáis','están'],
+  estaba:['estaba','estabas','estaba','estábamos','estabais','estaban'],
+  estuve:['estuve','estuviste','estuvo','estuvimos','estuvisteis','estuvieron'],
+  estare:['estaré','estarás','estará','estaremos','estaréis','estarán'],
+  habre:['habré','habrás','habrá','habremos','habréis','habrán'],
+  habria:['habría','habrías','habría','habríamos','habríais','habrían'],
+  haya:['haya','hayas','haya','hayamos','hayáis','hayan'],
+  hubiera:['hubiera','hubieras','hubiera','hubiéramos','hubierais','hubieran'],
+  heEst:['he estado','has estado','ha estado','hemos estado','habéis estado','han estado'],
+  habEst:['había estado','habías estado','había estado','habíamos estado','habíais estado','habían estado']
+};
+const comp = (aux) => ({hablar:A(aux,'hablado'), comer:A(aux,'comido'), vivir:A(aux,'vivido')});
+const ger = (aux) => ({hablar:A(aux,'hablando'), comer:A(aux,'comiendo'), vivir:A(aux,'viviendo')});
+const inf = (aux) => ({hablar:A(aux,'hablar'), comer:A(aux,'comer'), vivir:A(aux,'vivir')});
+
+const LANES = [
+  {id:'fact', v:'--fact', ru:'Факт, результат', es:'acción terminada', hint:'Действие случилось и закончилось. На схеме это точка.'},
+  {id:'bg',   v:'--bgc',  ru:'Фон, привычка',   es:'descripción · hábito', hint:'Декорации и привычки. Начало и конец не видны, поэтому линия волнистая.'},
+  {id:'proc', v:'--proc', ru:'Процесс',         es:'estar + gerundio', hint:'Действие «в процессе». Полоса без скобок — снимок момента, со скобками [ ] — весь отрезок целиком.'},
+  {id:'plan', v:'--plan', ru:'План, гипотеза',  es:'ir a · condicional', hint:'Намерения и «что было бы». Стрелка — взгляд вперёд от какой-то точки.'},
+  {id:'subj', v:'--subj', ru:'Subjuntivo',      es:'желание · сомнение', hint:'Отдельное наклонение: желание, эмоция, сомнение, нереальное. Те же «этажи» времени, только другая модальность.'}
+];
+const ZONES = [
+  {a:0,   b:.15, ru:'Ещё раньше', es:'antes de eso'},
+  {a:.15, b:.50, ru:'Прошлое · период закрыт', es:'ayer · en 2020 · hace un año'},
+  {a:.50, b:.64, ru:'Период ещё идёт', es:'hoy · este año · nunca', open:true},
+  {a:.64, b:.76, ru:'Сейчас', es:'ahora · siempre'},
+  {a:.76, b:1,   ru:'Будущее', es:'mañana · el año que viene'}
+];
+const NOW = .70;
+
+/* status 'learned' = прошли, 'next' = заготовка. lbl = подпись на схеме [название, форма]. g:null = конструкция без своего места на оси */
+const T = [
+ {id:'pluscuam', lane:'fact', status:'learned', es:'Pluscuamperfecto', ru:'Предпрошедшее', form:'había hablado', lbl:['Pluscuamperfecto','había hablado'],
+  formula:'había, habías, había… + -ado / -ido',
+  g:{type:'before', x:.10, ref:.28, event:true},
+  tip:'Прошлое до другого прошлого. Действие «уже успело» случиться к моменту в прошлом.',
+  when:['Действие случилось раньше другого действия в прошлом','Опыт «до того момента»: nunca había visto…','Пересказ чужих слов о прошлом: Me dijo que había perdido las llaves'],
+  markers:['ya','antes','todavía no','nunca antes','cuando + indefinido'],
+  forms:comp(AUX.habia),
+  irregular:'Причастия те же, что в pretérito perfecto: hecho, dicho, visto, escrito, puesto, vuelto, abierto, roto.',
+  ex:[['Cuando llegamos a la estación, el tren ya *había salido*.','Когда мы пришли на вокзал, поезд уже ушёл.'],['Ana nunca *había visto* el mar antes de ese viaje.','Ана никогда не видела моря до той поездки.'],['Me dijo que *había perdido* las llaves.','Он сказал мне, что потерял ключи.']],
+  contrast:{id:'indefinido', text:'Cuando llegamos, el tren <b>salió</b>: поезд тронулся, когда мы пришли, одно за другим. Cuando llegamos, el tren ya <b>había salido</b>: ушёл раньше нас.'}},
+
+ {id:'indefinido', lane:'fact', status:'learned', es:'Pretérito indefinido', ru:'Прошедшее завершённое', form:'hablé · comí', lbl:['Indefinido','hablé'],
+  formula:'-é, -aste, -ó, -amos, -asteis, -aron\n-í, -iste, -ió, -imos, -isteis, -ieron',
+  g:{type:'chain', x:.33},
+  tip:'Завершённое действие в закрытом периоде прошлого. Точка на оси или цепочка событий.',
+  when:['Действие завершилось в закрытом периоде: ayer, en 2020, la semana pasada','Цепочка событий: пришёл, увидел, ушёл','Событие, которое прерывает фон (та самая «молния» в estaba + -ando)','Действие с чёткими границами: Viví tres años en Lima'],
+  markers:['ayer','anoche','el año pasado','en 2019','hace dos días','la semana pasada','de repente'],
+  forms:{hablar:S('habl',['é','aste','ó','amos','asteis','aron']), comer:S('com',['í','iste','ió','imos','isteis','ieron']), vivir:S('viv',['í','iste','ió','imos','isteis','ieron'])},
+  irregular:'Много неправильных, их учат списком: ser / ir → fui, fue, fueron; tener → tuve; estar → estuve; hacer → hice, hizo; poder → pude; decir → dije; venir → vine. У этих форм нет ударения на конце: tuve, hizo.',
+  ex:[['Ayer *hablamos* con el jefe.','Вчера мы поговорили с начальником.'],['En 2019 *viajamos* a México.','В 2019 году мы съездили в Мексику.'],['*Llegó*, *vio* la tele y se *durmió*.','Он пришёл, посмотрел телевизор и уснул.']],
+  contrast:{id:'imperfecto', text:'Indefinido — сюжет, imperfecto — декорации. Cuando <b>llegamos</b>, todos <b>dormían</b>: мы пришли (событие), все спали (фон).'}},
+
+ {id:'perfecto', lane:'fact', status:'learned', es:'Pretérito perfecto', ru:'Прошедшее, связанное с настоящим', form:'he hablado', lbl:['Perfecto','he hablado'],
+  formula:'haber (he, has, ha…) + -ado / -ido',
+  g:{type:'arcnow', x:.545},
+  tip:'Прошлое внутри периода, который ещё не закончился, или опыт «когда-либо». Есть связь с «сейчас».',
+  when:['Период ещё идёт: hoy, esta mañana, esta semana, este año','Жизненный опыт без даты: ¿Has estado alguna vez…?','Результат важен сейчас: ya, todavía no'],
+  markers:['hoy','esta semana','este año','ya','todavía no','alguna vez','nunca'],
+  forms:comp(AUX.he),
+  irregular:'Неправильные причастия: hecho, dicho, visto, escrito, puesto, vuelto, abierto, roto, muerto. Причастие не меняется по роду: ella ha hablado.',
+  note:'<b>Латинская Америка.</b> В Мексике и Колумбии в разговоре чаще ставят indefinido даже с «hoy» и «ya»: ¿Ya comiste? В Испании скорее скажут ¿Ya has comido?',
+  ex:[['Hoy *hemos trabajado* mucho.','Сегодня мы много работали.'],['¿*Has estado* alguna vez en Perú?','Ты когда-нибудь был в Перу?'],['Todavía no *han terminado* el informe.','Они ещё не закончили отчёт.']],
+  contrast:{id:'indefinido', text:'Hoy <b>he comido</b> paella: «сегодня» ещё не закончилось. Ayer <b>comí</b> paella: «вчера» — закрытый период.'}},
+
+ {id:'imperfecto', lane:'bg', status:'learned', es:'Pretérito imperfecto', ru:'Прошедшее незавершённое', form:'hablaba · comía', lbl:['Imperfecto','hablaba'],
+  formula:'-aba, -abas, -aba, -ábamos, -abais, -aban\n-ía, -ías, -ía, -íamos, -íais, -ían',
+  g:{type:'wave', a:.165, b:.48, hit:.42},
+  tip:'Фон, описание и привычки в прошлом. Начало и конец не важны.',
+  when:['Описание в прошлом: погода, время, возраст, обстановка, чувства','Привычки и повторяющиеся действия («раньше…», «в детстве…»)','Фон, на который «падает» событие в indefinido','Два параллельных процесса: mientras…'],
+  markers:['antes','de niño','siempre','todos los días','cada verano','mientras','normalmente'],
+  forms:{hablar:S('habl',['aba','abas','aba','ábamos','abais','aban']), comer:S('com',['ía','ías','ía','íamos','íais','ían']), vivir:S('viv',['ía','ías','ía','íamos','íais','ían'])},
+  irregular:'Всего три неправильных глагола: ser → era, ir → iba, ver → veía.',
+  ex:[['De niños *vivíamos* en Moscú.','В детстве мы жили в Москве.'],['*Eran* las diez y *llovía*.','Было десять часов, шёл дождь.'],['Antes mi padre *trabajaba* los sábados.','Раньше папа работал по субботам.']],
+  contrast:{id:'indefinido', text:'<b>Llovía</b> — шёл дождь (декорация, конца не видно). <b>Llovió</b> toda la noche — дождь лил всю ночь и закончился (факт).'}},
+
+ {id:'presente', lane:'bg', status:'learned', es:'Presente', ru:'Настоящее', form:'hablo · como', lbl:['Presente','hablo'],
+  formula:'-o, -as, -a, -amos, -áis, -an\n-o, -es, -e, -emos / -imos, -éis / -ís, -en',
+  g:{type:'wave', a:.635, b:.765, side:'right', future:.86},
+  tip:'Факты, привычки и то, что верно сейчас. Иногда — близкое будущее по расписанию.',
+  when:['Привычки и регулярные действия','Факты и состояния, которые верны сейчас','Близкое запланированное будущее: Mañana salgo a las ocho','Живой пересказ прошлого в рассказах и новостях'],
+  markers:['siempre','normalmente','cada día','los lunes','a menudo'],
+  forms:{hablar:S('habl',['o','as','a','amos','áis','an']), comer:S('com',['o','es','e','emos','éis','en']), vivir:S('viv',['o','es','e','imos','ís','en'])},
+  irregular:'Ключевые неправильные: ser → soy, ir → voy, tener → tengo, hacer → hago. Чередования в основе: quiero (e → ie), puedo (o → ue), pido (e → i).',
+  ex:[['*Trabajo* en un banco.','Я работаю в банке.'],['Los sábados *juego* al fútbol.','По субботам я играю в футбол.'],['Mañana *viajo* a Bogotá.','Завтра я лечу в Боготу.']],
+  contrast:{id:'estoy', text:'<b>Trabajo</b> en casa — обычно работаю из дома. <b>Estoy trabajando</b> — прямо сейчас работаю.'}},
+
+ {id:'estaba', lane:'proc', status:'learned', es:'Estaba + gerundio', ru:'Процесс в момент прошлого', form:'estaba hablando', lbl:['estaba hablando',''],
+  formula:'estaba, estabas, estaba… + -ando / -iendo',
+  g:{type:'bar', a:.17, b:.31, bolt:.255},
+  tip:'Снимок момента в прошлом: что было в процессе в ту секунду. Алиби и «молния».',
+  when:['<b>Алиби</b>: что вы делали в конкретный момент. ¿Qué hacías a las nueve? — Estábamos viendo una película','<b>Молния</b>: процесс, который прервало событие в indefinido. Estábamos cenando cuando se fue la luz','Два процесса одновременно: mientras…'],
+  markers:['a las nueve','en ese momento','cuando + indefinido','mientras'],
+  forms:ger(AUX.estaba),
+  irregular:'Неправильные герундии: leyendo, oyendo, yendo, durmiendo, pidiendo, diciendo, sintiendo. Местоимение — перед estaba или слитно с ударением: me estaba duchando = estaba duchándome.',
+  ex:[['A las nueve *estábamos viendo* una película.','В девять мы как раз смотрели фильм.'],['*Estábamos cenando* cuando se fue la luz.','Мы ужинали, когда отключили свет.'],['Mientras ella *estaba cocinando*, él ponía la mesa.','Пока она готовила, он накрывал на стол.']],
+  contrast:{id:'estuve', text:'<b>Estaba</b> — снимок одного момента, границ не видно. <b>Estuve</b> — весь отрезок целиком, с началом и концом.'}},
+
+ {id:'estuve', lane:'proc', status:'learned', es:'Estuve + gerundio', ru:'Длительное действие в закрытом отрезке', form:'estuve hablando', lbl:['estuve hablando',''],
+  formula:'estuve, estuviste, estuvo… + -ando / -iendo',
+  g:{type:'bar', a:.36, b:.475, bracket:true},
+  tip:'«Длительное» время в прошлом: занимался чем-то весь закрытый отрезок. Подчёркивает, что это заняло время.',
+  when:['Длительное действие в закрытом периоде: toda la tarde, durante dos horas','Подчеркнуть, что это заняло время и уже закончилось','Часто рядом: durante, toda la mañana, desde… hasta…'],
+  markers:['durante dos horas','toda la tarde','todo el día','desde… hasta…','ayer'],
+  forms:ger(AUX.estuve),
+  irregular:'Estar в indefinido неправильный: estuve, estuviste, estuvo, estuvimos, estuvisteis, estuvieron.',
+  ex:[['Ayer *estuvimos estudiando* toda la tarde.','Вчера мы занимались весь вечер.'],['*Estuvo lloviendo* durante tres horas.','Дождь шёл три часа.'],['*Estuvimos esperando* el autobús una hora.','Мы прождали автобус целый час.']],
+  contrast:{id:'estaba', text:'<b>Estuve</b> — весь отрезок, у него есть края. <b>Estaba</b> — «стоп-кадр» в одной точке, что было до и после, не важно.'}},
+
+ {id:'estoy', lane:'proc', status:'learned', es:'Estoy + gerundio', ru:'Процесс сейчас', form:'estoy hablando', lbl:['estoy hablando',''],
+  formula:'estar (estoy, estás, está…) + -ando / -iendo',
+  g:{type:'bar', a:.665, b:.735, side:'right'},
+  tip:'Действие в процессе прямо сейчас или временная ситуация «в эти дни».',
+  when:['Действие идёт в момент речи','Временная ситуация: Este mes estoy trabajando desde casa','Не для планов на будущее, в отличие от английского «I’m meeting him tomorrow»'],
+  markers:['ahora','ahora mismo','en este momento','estos días','este mes'],
+  forms:ger(AUX.estoy),
+  irregular:'Неправильные герундии: leyendo, oyendo, yendo, durmiendo, pidiendo, diciendo, sintiendo. Местоимение — перед estar или слитно с ударением: me estoy duchando = estoy duchándome.',
+  ex:[['Ahora *estoy hablando* por teléfono.','Я сейчас разговариваю по телефону.'],['Estos días *estamos leyendo* un libro sobre Colombia.','Эти дни мы читаем книгу о Колумбии.'],['¿Qué *estás haciendo*?','Что ты сейчас делаешь?']],
+  contrast:{id:'presente', text:'<b>Estoy trabajando</b> — сейчас, в процессе. <b>Trabajo</b> — вообще, регулярно.'}},
+
+ {id:'ir_a', lane:'plan', status:'learned', es:'Ir a + infinitivo', ru:'Ближайшее будущее, план', form:'voy a hablar', lbl:['voy a hablar',''],
+  formula:'ir (voy, vas, va…) + a + инфинитив',
+  g:{type:'arrow', a:NOW, b:.875},
+  tip:'Планы, намерения и прогноз «по признакам». Самый разговорный способ сказать о будущем.',
+  when:['Планы и намерения: Voy a estudiar esta noche','Прогноз по видимым признакам: Mira las nubes, va a llover','Ближайшее будущее в разговоре, вместо futuro simple'],
+  markers:['mañana','esta noche','el próximo año','pronto','luego'],
+  forms:inf(AUX.voy),
+  irregular:'Ir в presente неправильный: voy, vas, va, vamos, vais, van. Не забывайте «a»: voy a comer, а не voy comer. Местоимение — перед ir или слитно: te voy a llamar = voy a llamarte.',
+  ex:[['*Voy a estudiar* esta noche.','Сегодня вечером я буду заниматься.'],['Mira las nubes: *va a llover*.','Посмотри на тучи: сейчас пойдёт дождь.'],['El sábado *vamos a cenar* fuera.','В субботу мы идём ужинать в ресторан.']],
+  contrast:{id:'futuro', text:'<b>Voy a llamar</b> — собираюсь позвонить (план). <b>Llamaré</b> — позвоню (обещание, прогноз, чуть формальнее). Futuro simple ещё впереди.'}},
+
+ /* ---------- заготовки на оси ---------- */
+ {id:'habiaEst', lane:'proc', status:'next', es:'Había estado + gerundio', ru:'Процесс до момента в прошлом', form:'había estado hablando',
+  formula:'había estado + -ando / -iendo', g:{type:'bar', a:.025, b:.12, bracket:true},
+  tip:'Процесс шёл какое-то время до момента в прошлом.', forms:ger(AUX.habEst),
+  ex:[['Estaba cansada: *había estado corriendo*.','Она устала: до этого бегала.']]},
+ {id:'condPerf', lane:'plan', status:'next', es:'Condicional compuesto', ru:'Нереальное прошлое', form:'habría hablado',
+  formula:'habría, habrías… + -ado / -ido', g:{type:'point', x:.075},
+  tip:'Сделал бы, но не сделал. Часто в паре с pluscuamperfecto de subjuntivo.', forms:comp(AUX.habria),
+  ex:[['*Habríamos ido*, pero llovía.','Мы бы пошли, но шёл дождь.']]},
+ {id:'iba_a', lane:'plan', status:'next', es:'Iba a + infinitivo', ru:'План в прошлом', form:'iba a hablar',
+  formula:'iba, ibas, iba… + a + инфинитив', g:{type:'arrow', a:.19, b:.29},
+  tip:'Собирался что-то сделать в прошлом. Часто план так и не сбылся.', forms:inf(AUX.iba),
+  ex:[['*Íbamos a salir*, pero empezó a llover.','Мы собирались выйти, но пошёл дождь.']]},
+ {id:'cond', lane:'plan', status:'next', es:'Condicional simple', ru:'Условное, «будущее в прошлом»', form:'hablaría',
+  formula:'инфинитив + -ía, -ías, -ía, -íamos, -íais, -ían', g:{type:'arrow', a:.36, b:.46},
+  tip:'Гипотеза, вежливая просьба и будущее с точки зрения прошлого: Dijo que vendría.',
+  forms:{hablar:S('hablar',['ía','ías','ía','íamos','íais','ían']), comer:S('comer',['ía','ías','ía','íamos','íais','ían']), vivir:S('vivir',['ía','ías','ía','íamos','íais','ían'])},
+  ex:[['Me dijo que *vendría*.','Он сказал, что придёт.'],['¿*Podrías* ayudarme?','Ты не мог бы мне помочь?']]},
+ {id:'heEst', lane:'proc', status:'next', es:'He estado + gerundio', ru:'Процесс до сейчас', form:'he estado hablando',
+  formula:'he estado, has estado… + -ando / -iendo', g:{type:'bar', a:.515, b:.615},
+  tip:'Процесс шёл в незакрытом периоде, вплоть до сейчас.', forms:ger(AUX.heEst),
+  ex:[['Hoy *hemos estado trabajando* todo el día.','Сегодня мы весь день работали.']]},
+ {id:'futPerf', lane:'fact', status:'next', es:'Futuro perfecto', ru:'Будущее завершённое', form:'habré hablado',
+  formula:'habré, habrás, habrá… + -ado / -ido', g:{type:'before', x:.80, ref:.88},
+  tip:'Будет сделано к моменту в будущем. Ещё — догадка о недавнем прошлом: Habrá salido.', forms:comp(AUX.habre),
+  ex:[['Para el lunes *habremos terminado*.','К понедельнику мы уже закончим.']]},
+ {id:'futuro', lane:'fact', status:'next', es:'Futuro simple', ru:'Простое будущее', form:'hablaré',
+  formula:'инфинитив + -é, -ás, -á, -emos, -éis, -án', g:{type:'point', x:.955},
+  tip:'Будущее: прогнозы, обещания и догадки о настоящем (Serán las tres).',
+  forms:{hablar:S('hablar',['é','ás','á','emos','éis','án']), comer:S('comer',['é','ás','á','emos','éis','án']), vivir:S('vivir',['é','ás','á','emos','éis','án'])},
+  ex:[['Mañana te *llamaré*.','Завтра я тебе позвоню.']]},
+ {id:'estare', lane:'proc', status:'next', es:'Estaré + gerundio', ru:'Процесс в момент будущего', form:'estaré hablando',
+  formula:'estaré, estarás… + -ando / -iendo', g:{type:'bar', a:.83, b:.94},
+  tip:'Что будет в процессе в конкретный момент в будущем.', forms:ger(AUX.estare),
+  ex:[['Mañana a las ocho *estaré volando*.','Завтра в восемь я буду в самолёте.']]},
+ {id:'subjPlus', lane:'subj', status:'next', es:'Pluscuamperfecto de subjuntivo', ru:'Нереальное прошлое в условии', form:'hubiera hablado',
+  formula:'hubiera, hubieras… + -ado / -ido', g:{type:'point', x:.075},
+  tip:'«Если бы тогда…» и сожаления о прошлом.', forms:comp(AUX.hubiera),
+  ex:[['Si *hubiéramos salido* antes, no habríamos perdido el tren.','Если бы мы вышли раньше, не опоздали бы на поезд.']]},
+ {id:'subjImp', lane:'subj', status:'next', es:'Imperfecto de subjuntivo', ru:'Subjuntivo в прошлом', form:'hablara · comiera',
+  formula:'-ara, -aras… / -iera, -ieras…', g:{type:'wave', a:.2, b:.46},
+  tip:'Subjuntivo после прошедшего времени и нереальные условия: Si tuviera tiempo…',
+  forms:{hablar:S('habl',['ara','aras','ara','áramos','arais','aran']), comer:S('com',['iera','ieras','iera','iéramos','ierais','ieran']), vivir:S('viv',['iera','ieras','iera','iéramos','ierais','ieran'])},
+  ex:[['Si *tuviéramos* tiempo, viajaríamos más.','Будь у нас время, мы бы больше путешествовали.']]},
+ {id:'subjPerf', lane:'subj', status:'next', es:'Pretérito perfecto de subjuntivo', ru:'Subjuntivo о недавнем прошлом', form:'haya hablado',
+  formula:'haya, hayas… + -ado / -ido', g:{type:'arcnow', x:.56},
+  tip:'Эмоция или сомнение о том, что уже случилось.', forms:comp(AUX.haya),
+  ex:[['Ojalá *hayan llegado* bien.','Надеюсь, они нормально доехали.']]},
+ {id:'subjPres', lane:'subj', status:'next', es:'Presente de subjuntivo', ru:'Subjuntivo о настоящем и будущем', form:'hable · coma',
+  formula:'-ar → -e, -es…   -er / -ir → -a, -as…', g:{type:'wave', a:.645, b:.9},
+  tip:'Желание, совет, эмоция, сомнение: Quiero que vengas.',
+  forms:{hablar:S('habl',['e','es','e','emos','éis','en']), comer:S('com',['a','as','a','amos','áis','an']), vivir:S('viv',['a','as','a','amos','áis','an'])},
+  ex:[['Espero que te *guste*.','Надеюсь, тебе понравится.']]}
+];
+const byId = Object.fromEntries(T.map(t => [t.id, t]));
+const laneOf = id => LANES.find(l => l.id === id);
+
+/* связи, которые рисуются при выборе времени */
+const REL = {
+  indefinido:[{to:'imperfecto', t:'событие на фоне'},{to:'pluscuam', t:'что было ещё раньше'}],
+  pluscuam:[{to:'indefinido', t:'случилось раньше этого', skipLine:true}],
+  imperfecto:[{to:'indefinido', t:'на фон «падает» событие'}],
+  estaba:[{to:'indefinido', t:'процесс прерван событием'},{to:'estuve', t:'снимок ≠ отрезок'}],
+  estuve:[{to:'estaba', t:'отрезок ≠ снимок'}],
+  perfecto:[{to:'indefinido', t:'тот же факт, но период закрыт'}],
+  presente:[{to:'estoy', t:'обычно ≠ прямо сейчас'}],
+  estoy:[{to:'presente', t:'сейчас ≠ обычно'}],
+  ir_a:[{to:'presente', t:'тоже бывает будущим'}]
+};
+
+/* ---------- per-viewer state ---------- */
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); }catch(e){ return d; } },
+  set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+};
+let userLearned = new Set(store.get('tiempos-learned', []));
+let selected = store.get('tiempos-sel', 'indefinido');
+if(!byId[selected]) selected = 'indefinido';
+let showNext = store.get('tiempos-show-next', false);
+let focusOn = false;
+const isLearned = t => t.status === 'learned' || userLearned.has(t.id);
+const isVisible = t => t.g && (isLearned(t) || showNext);
+
+/* ---------- svg helpers ---------- */
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs, parent){
+  const e = document.createElementNS(NS, tag);
+  for(const k in attrs) if(attrs[k] !== undefined && attrs[k] !== null) e.setAttribute(k, attrs[k]);
+  if(parent) parent.appendChild(e);
+  return e;
+}
+const W = 1400, LX = 200, RX = 1385, PW = RX - LX, HEAD = 84, LH = 108;
+const X = f => LX + f * PW;
+function arrowHead(g, x, y, c){ el('polygon', {points:`${x},${y} ${x-10},${y-5.5} ${x-10},${y+5.5}`, fill:c}, g); }
+
+/* returns {cx: label centre x, ax: anchor x for relations} */
+function drawGlyph(g, t, c, cy, done){
+  const G = t.g, dash = done ? null : '5 4';
+  switch(G.type){
+    case 'point': {
+      const x = X(G.x);
+      el('circle', {cx:x, cy, r:7, fill: done ? c : 'var(--surface)', stroke:c, 'stroke-width':2, 'stroke-dasharray':dash}, g);
+      return {cx:x, ax:x};
+    }
+    case 'chain': {
+      const xs = [G.x - .05, G.x, G.x + .05].map(X);
+      for(let i = 0; i < 2; i++){
+        el('line', {x1:xs[i]+8, y1:cy, x2:xs[i+1]-12, y2:cy, stroke:c, 'stroke-width':1.5, 'stroke-opacity':.55}, g);
+        arrowHead(g, xs[i+1]-8, cy, c);
+      }
+      xs.forEach((x, i) => el('circle', {cx:x, cy, r: i === 1 ? 7.5 : 5, fill:c}, g));
+      return {cx:xs[1], ax:xs[1]};
+    }
+    case 'before': {
+      const x = X(G.x), r = X(G.ref);
+      const end = G.event ? r - 9 : r - 6;
+      el('line', {x1:x+10, y1:cy, x2:end-8, y2:cy, stroke:c, 'stroke-width':1.6, 'stroke-dasharray':'4 4'}, g);
+      arrowHead(g, end, cy, c);
+      if(!G.event){
+        el('line', {x1:r, y1:cy-13, x2:r, y2:cy+13, stroke:'var(--muted)', 'stroke-width':2}, g);
+        el('text', {x:r, y:cy-19, class:'ref-label', 'text-anchor':'middle'}, g).textContent = 'момент в будущем';
+      } else {
+        el('text', {x:(x+end)/2, y:cy-10, class:'ref-label', 'text-anchor':'middle'}, g).textContent = 'раньше, чем →';
+      }
+      el('circle', {cx:x, cy, r:7, fill: done ? c : 'var(--surface)', stroke:c, 'stroke-width':2, 'stroke-dasharray':dash}, g);
+      return {cx:x, ax:x};
+    }
+    case 'arcnow': {
+      const x = X(G.x), n = X(NOW);
+      el('path', {d:`M${x+8},${cy-4} Q${(x+n)/2},${cy-40} ${n-4},${cy-8}`, fill:'none', stroke:c, 'stroke-width':1.6, 'stroke-dasharray':'4 4'}, g);
+      el('polygon', {points:`${n-2},${cy-6} ${n-13},${cy-10} ${n-7},${cy-19}`, fill:c}, g);
+      el('circle', {cx:x, cy, r:7, fill: done ? c : 'var(--surface)', stroke:c, 'stroke-width':2, 'stroke-dasharray':dash}, g);
+      return {cx:x, ax:x};
+    }
+    case 'wave': {
+      const a = X(G.a), b = X(G.b), amp = 6, per = 22;
+      let d = `M${a},${cy}`;
+      for(let x = a; x < b; x += per/2){
+        const nx = Math.min(x + per/2, b);
+        const up = Math.round((x - a) / (per/2)) % 2 === 0 ? -1 : 1;
+        d += ` Q${(x+nx)/2},${cy + up*amp*2} ${nx},${cy}`;
+      }
+      el('path', {d, fill:'none', stroke:c, 'stroke-width':2.6, 'stroke-linecap':'round', 'stroke-dasharray':dash}, g);
+      if(G.hit && done){
+        const hx = X(G.hit);
+        el('line', {x1:hx, y1:cy-34, x2:hx, y2:cy-9, stroke:'var(--fact)', 'stroke-width':2, 'stroke-dasharray':'3 3'}, g);
+        el('circle', {cx:hx, cy, r:6.5, fill:'var(--fact)', stroke:'var(--surface)', 'stroke-width':2}, g);
+        const tx = el('text', {x:hx+12, y:cy-20, class:'ref-label'}, g);
+        tx.innerHTML = '<tspan font-weight="700" fill="var(--fact)">llegamos</tspan> — событие бьёт по фону <tspan font-style="italic">dormían</tspan>';
+      }
+      if(G.future && done){
+        const fx = X(G.future);
+        el('line', {x1:b+8, y1:cy, x2:fx-8, y2:cy, stroke:c, 'stroke-width':1.6, 'stroke-dasharray':'3 4'}, g);
+        el('circle', {cx:fx, cy, r:5.5, fill:'var(--surface)', stroke:c, 'stroke-width':2}, g);
+        el('text', {x:fx, y:cy-14, class:'ref-label', 'text-anchor':'middle'}, g).innerHTML = '<tspan font-style="italic">Mañana viajo</tspan> — тоже будущее';
+      }
+      return {cx:(a + b) / 2, ax:(a + b) / 2};
+    }
+    case 'bar': {
+      const a = X(G.a), b = X(G.b);
+      el('rect', {x:a, y:cy-6, width:b-a, height:12, rx:6, fill: done ? c : 'none', stroke:c, 'stroke-width': done ? 0 : 1.6, 'stroke-dasharray':dash}, g);
+      if(G.bracket){
+        [[a-6, 1],[b+6, -1]].forEach(([x, dir]) => {
+          el('path', {d:`M${x+dir*6},${cy-14} H${x} V${cy+14} H${x+dir*6}`, fill:'none', stroke: done ? 'var(--ink)' : c, 'stroke-width':2.2}, g);
+        });
+      }
+      if(G.bolt){
+        const x = X(G.bolt);
+        el('polyline', {points:`${x+6},${cy-26} ${x-4},${cy-4} ${x+5},${cy-2} ${x-4},${cy+16}`, fill:'none', stroke:'var(--fact)', 'stroke-width':2.6, 'stroke-linejoin':'round', 'stroke-linecap':'round'}, g);
+      }
+      return {cx:(a + b) / 2, ax:(a + b) / 2};
+    }
+    case 'arrow': {
+      const a = X(G.a), b = X(G.b);
+      el('line', {x1:a+7, y1:cy, x2:b-8, y2:cy, stroke:c, 'stroke-width':2.6, 'stroke-dasharray':dash}, g);
+      arrowHead(g, b+2, cy, c);
+      el('circle', {cx:a, cy, r:6, fill:'var(--surface)', stroke:c, 'stroke-width':2.5}, g);
+      return {cx:(a + b) / 2, ax:(a + b) / 2};
+    }
+  }
+}
+
+/* ---------- chart ---------- */
+const svg = document.getElementById('chart');
+const tip = document.getElementById('tip');
+let anchors = {}, laneY = {};
+
+function render(){
+  svg.textContent = '';
+  anchors = {}; laneY = {};
+  ensureDefs();
+  const lanes = LANES.filter(l => T.some(t => t.lane === l.id && isVisible(t)));
+  const H = HEAD + lanes.length * LH + 10;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const nx = X(NOW);
+
+  el('rect', {x:0, y:0, width:W, height:H, fill:'var(--surface)'}, svg);
+
+  // zones: one tinted band + thin borders
+  ZONES.forEach((z, i) => {
+    if(z.open) el('rect', {x:X(z.a), y:HEAD-8, width:X(z.b)-X(z.a), height:H-HEAD+8, fill:'var(--zone-open)', 'pointer-events':'none'}, svg);
+    if(i) el('line', {x1:X(z.a), y1:14, x2:X(z.a), y2:H, stroke:'var(--line)', 'pointer-events':'none'}, svg);
+    const cx = (X(z.a) + X(z.b)) / 2;
+    el('text', {x:cx, y:32, class:'zone-ru', 'text-anchor':'middle'}, svg).textContent = z.ru;
+    el('text', {x:cx, y:51, class:'zone-es', 'text-anchor':'middle'}, svg).textContent = z.es;
+  });
+  el('line', {x1:LX, y1:14, x2:LX, y2:H, stroke:'var(--line)'}, svg);
+  el('line', {x1:0, y1:HEAD-8, x2:W, y2:HEAD-8, stroke:'var(--line-strong)'}, svg);
+
+  // lanes
+  lanes.forEach((l, i) => {
+    const y = HEAD + i * LH;
+    laneY[l.id] = y + 40;
+    if(i) el('line', {x1:16, y1:y, x2:W, y2:y, stroke:'var(--line)', 'pointer-events':'none'}, svg);
+    const lg = el('g', {class:'lane-label', tabindex:0, role:'note', 'aria-label':l.ru + '. ' + l.hint}, svg);
+    el('rect', {x:16, y:y+24, width:4, height:36, rx:2, fill:`var(${l.v})`}, lg);
+    el('text', {x:30, y:y+39, class:'lane-ru'}, lg).textContent = l.ru;
+    el('text', {x:30, y:y+57, class:'lane-es'}, lg).textContent = l.es;
+    el('rect', {x:10, y:y+14, width:LX-20, height:60, fill:'transparent'}, lg);
+    bindTip(lg, () => `<div class="k">Уровень</div><div class="n">${l.ru}</div><div>${l.hint}</div>`);
+  });
+
+  // NOW line (labels near it are placed to its side, so it never crosses text)
+  el('line', {x1:nx, y1:HEAD-8, x2:nx, y2:H, stroke:'var(--ink)', 'stroke-width':1.6, 'pointer-events':'none'}, svg);
+  el('rect', {x:nx-34, y:HEAD-20, width:68, height:22, rx:11, fill:'var(--ink)'}, svg);
+  el('text', {x:nx, y:HEAD-5, class:'now-label', 'text-anchor':'middle'}, svg).textContent = 'AHORA';
+
+  // tenses
+  T.forEach(t => {
+    if(!isVisible(t)) return;
+    const done = isLearned(t), lane = laneOf(t.lane);
+    const c = done ? `var(${lane.v})` : 'var(--subj)';
+    const cy = laneY[t.lane];
+    const g = el('g', {class:'tense' + (done ? '' : ' next') + (t.id === selected ? ' sel' : ''), 'data-id':t.id, tabindex:0, role:'button', 'aria-label':`${t.es}, ${t.form}. ${done ? 'Пройдено' : 'Ещё впереди'}`}, svg);
+    const hit = el('rect', {class:'hit', rx:10, fill:`var(${lane.v})`, stroke:`var(${lane.v})`, 'stroke-width':1.5}, g);
+    const pos = drawGlyph(g, t, c, cy, done);
+    anchors[t.id] = {x:pos.ax, y:cy};
+
+    // one-line label
+    const [nm, fm] = done && t.lbl ? t.lbl : ['', t.form];
+    let lx = pos.cx, anchor = 'middle';
+    if(t.g.side === 'right'){ lx = nx + 12; anchor = 'start'; }
+    if(t.g.side === 'left'){ lx = nx - 12; anchor = 'end'; }
+    const tx = el('text', {x:lx, y:cy+34, class:'t-lbl', 'text-anchor':anchor}, g);
+    if(nm){ el('tspan', {class:'nm'}, tx).textContent = nm; }
+    if(fm){ const s = el('tspan', {class:'fm', dx: nm ? 7 : 0}, tx); s.textContent = fm; }
+
+    const bb = g.getBBox();
+    hit.setAttribute('x', bb.x - 8); hit.setAttribute('y', bb.y - 6);
+    hit.setAttribute('width', bb.width + 16); hit.setAttribute('height', bb.height + 12);
+    bindTip(g, () => tenseTip(t));
+    g.addEventListener('click', () => { hideTip(); select(t.id, true, true); });
+    g.addEventListener('keydown', (e) => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); select(t.id, true, true); } });
+  });
+
+  el('g', {class:'rel-layer', id:'relLayer', 'pointer-events':'none'}, svg);
+  applyFocus();
+
+  const cnt = document.getElementById('count');
+  cnt.hidden = !showNext;
+  cnt.innerHTML = `Пройдено <b>${T.filter(isLearned).length}</b> из <b>${T.length}</b>`;
+}
+
+/* ---------- focus + relations ---------- */
+function applyFocus(){
+  const layer = svg.querySelector('#relLayer');
+  if(!layer) return;
+  layer.textContent = '';
+  svg.querySelectorAll('.tense').forEach(g => g.classList.remove('rel'));
+  const on = focusOn && anchors[selected];
+  svg.classList.toggle('focus', !!on);
+  if(!on) return;
+  const from = anchors[selected];
+  (REL[selected] || []).forEach(r => {
+    let to;
+    if(r.to){
+      if(!anchors[r.to]) return;
+      to = anchors[r.to];
+      const g = svg.querySelector(`.tense[data-id="${r.to}"]`);
+      if(g) g.classList.add('rel');
+    } else {
+      if(laneY[r.at.lane] === undefined) return;
+      to = {x:X(r.at.x), y:laneY[r.at.lane]};
+      el('circle', {cx:to.x, cy:to.y, r:6, fill:'var(--surface)', stroke:'var(--ink)', 'stroke-width':2, 'stroke-dasharray':'3 2'}, layer);
+    }
+    if(r.skipLine){
+      el('text', {x:(from.x + to.x)/2, y:from.y - 22, class:'rel-label', 'text-anchor':'middle'}, layer).textContent = r.t;
+      return;
+    }
+    let d, mx, my;
+    if(Math.abs(from.y - to.y) < 2){
+      const y = from.y - 14, cy = from.y - 54;
+      d = `M${from.x},${y} C${from.x},${cy} ${to.x},${cy} ${to.x},${y - 2}`;
+      mx = (from.x + to.x) / 2; my = (y + 3 * cy) / 4 - 2;
+    } else {
+      const down = to.y > from.y;
+      const y1 = from.y + (down ? 16 : -16), y2 = to.y + (down ? -16 : 16), ym = (y1 + y2) / 2;
+      d = `M${from.x},${y1} C${from.x},${ym} ${to.x},${ym} ${to.x},${y2}`;
+      mx = (from.x + to.x) / 2; my = ym + 4;
+    }
+    el('path', {d, class:'rel-path', 'marker-end':'url(#relArrow)'}, layer);
+    el('text', {x:mx, y:my, class:'rel-label', 'text-anchor':'middle'}, layer).textContent = r.t;
+  });
+}
+function clearFocus(){ focusOn = false; applyFocus(); }
+
+function tenseTip(t){
+  const done = isLearned(t);
+  return `<div class="k">${laneOf(t.lane).ru} · ${done ? 'пройдено' : 'ещё впереди'}</div>
+    <div class="n">${t.es}</div><div>${t.ru}</div>
+    <div class="f">${t.formula.replace(/\n/g,'<br>')}</div>
+    <div>${t.tip}</div><div class="h">Нажмите — связи и разбор</div>`;
+}
+
+/* ---------- tooltip ---------- */
+function bindTip(node, html){
+  node.addEventListener('pointerenter', e => showTip(html(), e.clientX, e.clientY));
+  node.addEventListener('pointermove', e => placeTip(e.clientX, e.clientY));
+  node.addEventListener('pointerleave', hideTip);
+  node.addEventListener('focus', () => { const r = node.getBoundingClientRect(); showTip(html(), r.left + r.width/2, r.bottom); });
+  node.addEventListener('blur', hideTip);
+}
+function showTip(html, x, y){ tip.innerHTML = html; tip.classList.add('on'); placeTip(x, y); }
+function placeTip(x, y){
+  const w = tip.offsetWidth, h = tip.offsetHeight, vw = innerWidth, vh = innerHeight;
+  let left = x + 16, top = y + 18;
+  if(left + w > vw - 8) left = Math.max(8, x - w - 16);
+  if(top + h > vh - 8) top = Math.max(8, y - h - 14);
+  tip.style.left = left + 'px'; tip.style.top = top + 'px';
+}
+function hideTip(){ tip.classList.remove('on'); }
+
+/* ---------- detail ---------- */
+const detail = document.getElementById('detail');
+const fmtEx = s => s.replace(/\*(.+?)\*/g, '<b>$1</b>');
+
+function select(id, scroll, focus){
+  selected = id; store.set('tiempos-sel', id);
+  if(focus !== undefined) focusOn = focus;
+  svg.querySelectorAll('.tense').forEach(g => g.classList.toggle('sel', g.dataset.id === id));
+  applyFocus();
+  renderDetail();
+  if(scroll){
+    const r = detail.getBoundingClientRect();
+    if(r.top > innerHeight * .8 || r.top < 0){
+      const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+      detail.scrollIntoView({behavior: smooth ? 'smooth' : 'auto', block:'start'});
+    }
+  }
+}
+
+function renderDetail(){
+  const t = byId[selected], lane = laneOf(t.lane), done = isLearned(t), base = t.status === 'learned';
+  detail.style.setProperty('--c', done ? `var(${lane.v})` : 'var(--subj)');
+  const forms = t.forms ? `<section><h3>Формы</h3><div class="tbl-scroll"><table class="forms">
+      <thead><tr><th></th><th>hablar</th><th>comer</th><th>vivir</th></tr></thead><tbody>
+      ${P.map((p, i) => `<tr><td class="p">${p}</td><td class="v">${t.forms.hablar[i]}</td><td class="v">${t.forms.comer[i]}</td><td class="v">${t.forms.vivir[i]}</td></tr>`).join('')}
+      </tbody></table></div>${t.irregular ? `<p class="note">${t.irregular}</p>` : ''}</section>` : '';
+  const ex = `<section><h3>Примеры</h3><ul class="examples">${t.ex.map(([es, ru]) => `<li><div class="es">${fmtEx(es)}</div><div class="ru">${ru}</div></li>`).join('')}</ul></section>`;
+  const left = base ? `
+      <section><h3>Когда использовать</h3><ul class="when">${t.when.map(w => `<li>${w}</li>`).join('')}</ul></section>
+      <section><h3>Слова-маркеры</h3><div class="markers">${t.markers.map(m => `<span>${m}</span>`).join('')}</div></section>
+      ${t.contrast ? `<section><h3>Не путать с ${byId[t.contrast.id].es}</h3><div class="contrast"><div>${t.contrast.text}</div><button class="linkbtn" data-go="${t.contrast.id}">Открыть ${byId[t.contrast.id].es} →</button></div></section>` : ''}
+      ${t.note ? `<p class="note">${t.note}</p>` : ''}
+      ${ex}` : `
+      <section><h3>Коротко</h3><p>${t.tip}</p></section>${ex}`;
+  detail.innerHTML = `
+    <div class="d-top">
+      <div class="d-title">
+        <div class="chips"><span class="chip lane">${lane.ru}</span><span class="chip ${done ? 'done' : ''}">${done ? 'Пройдено' : 'Ещё впереди'}</span></div>
+        <h2>${t.es}</h2><p class="ru">${t.ru}</p>
+      </div>
+      <div class="formula"><small>Как образуется</small>${t.formula.replace(/\n/g,'<br>')}</div>
+    </div>
+    ${base ? '' : `<div class="banner"><span>${done ? 'Вы отметили это как пройденное.' : 'Это заготовка: подробный разбор появится, когда пройдёте.'}</span>
+      <button class="btn ${done ? 'ghost' : ''}" data-mark="${t.id}">${done ? 'Вернуть в «впереди»' : 'Отметить как пройденное'}</button></div>`}
+    <div class="d-body"><div class="d-col">${left}</div><div class="d-col">${forms}</div></div>`;
+}
+detail.addEventListener('click', e => {
+  const go = e.target.closest('[data-go]');
+  if(go) select(go.dataset.go, false, true);
+  const mk = e.target.closest('[data-mark]');
+  if(mk){
+    const id = mk.dataset.mark;
+    userLearned.has(id) ? userLearned.delete(id) : userLearned.add(id);
+    store.set('tiempos-learned', [...userLearned]);
+    render(); renderDetail(); renderRoadmap();
+  }
+});
+
+/* ---------- story ---------- */
+const STORY = [
+  'El sábado pasado Marta ', {t:'indefinido', s:'fue al mercado', ru:'сходила на рынок'}, '. ',
+  {t:'imperfecto', s:'Hacía sol', ru:'Светило солнце'}, ' y ', {t:'imperfecto', s:'había mucha gente', ru:'было много народу'}, '. Mientras ',
+  {t:'estaba', s:'estaba buscando aguacates', ru:'(в тот момент) выбирала авокадо'}, ', ', {t:'indefinido', s:'vio a Lucía', ru:'увидела Лусию'},
+  ', una amiga de la universidad. ', {t:'pluscuam', s:'No la había visto', ru:'Она не видела её'}, ' desde 2019. ',
+  {t:'estuve', s:'Estuvieron hablando dos horas', ru:'Они проговорили два часа'}, '. Este año Marta ', {t:'perfecto', s:'ha visto', ru:'видела (этот год ещё идёт)'},
+  ' a muchos viejos amigos. Ahora mismo ', {t:'estoy', s:'está preparando guacamole', ru:'готовит гуакамоле'}, ' — ',
+  {t:'presente', s:'los domingos siempre cocina', ru:'по воскресеньям она всегда готовит'}, ' — y esta noche Lucía ',
+  {t:'ir_a', s:'va a venir a cenar', ru:'придёт на ужин'}, '.'
+];
+const storyEl = document.getElementById('story');
+STORY.forEach(p => {
+  if(typeof p === 'string'){ storyEl.append(p); return; }
+  const t = byId[p.t], s = document.createElement('span');
+  s.className = 'frag'; s.tabIndex = 0; s.setAttribute('role', 'button');
+  s.style.setProperty('--c', `var(${laneOf(t.lane).v})`);
+  s.textContent = p.s;
+  const on = () => { svg.classList.add('spot'); svg.querySelectorAll('.tense').forEach(g => g.classList.toggle('lit', g.dataset.id === p.t)); };
+  const off = () => { svg.classList.remove('spot'); svg.querySelectorAll('.lit').forEach(g => g.classList.remove('lit')); };
+  const html = () => `<div class="k">${t.es}</div><div class="n">${p.s}</div><div>${p.ru}</div>`;
+  s.addEventListener('pointerenter', e => { on(); showTip(html(), e.clientX, e.clientY); });
+  s.addEventListener('pointermove', e => placeTip(e.clientX, e.clientY));
+  s.addEventListener('pointerleave', () => { off(); hideTip(); });
+  s.addEventListener('focus', () => { on(); const r = s.getBoundingClientRect(); showTip(html(), r.left, r.bottom); });
+  s.addEventListener('blur', () => { off(); hideTip(); });
+  s.addEventListener('click', () => { hideTip(); select(p.t, true, true); });
+  s.addEventListener('keydown', e => { if(e.key === 'Enter'){ select(p.t, true, true); } });
+  storyEl.append(s);
+});
+
+/* ---------- chooser ---------- */
+const CHOOSE = [
+  ['Что было в процессе <i>в конкретный момент</i>? Алиби, или процесс прервало событие', 'estaba'],
+  ['Занимался этим <i>весь закрытый отрезок</i>: toda la tarde, dos horas', 'estuve'],
+  ['Описание, фон, <i>привычка</i> в прошлом: antes, de niño, siempre', 'imperfecto'],
+  ['Случилось и закончилось в <i>закрытом периоде</i>: ayer, en 2020', 'indefinido'],
+  ['Период <i>ещё не закончился</i> или это опыт: hoy, este año, nunca', 'perfecto'],
+  ['Случилось <i>раньше другого</i> прошлого: ya había…', 'pluscuam']
+];
+document.getElementById('chooser').innerHTML = CHOOSE.map(([q, id]) =>
+  `<li><button data-go="${id}" style="--c:var(${laneOf(byId[id].lane).v})"><span class="q">${q}</span><span class="a">${byId[id].form}</span></button></li>`).join('');
+document.getElementById('chooser').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if(b) select(b.dataset.go, true, true); });
+
+/* ---------- roadmap ---------- */
+function renderRoadmap(){
+  const card = t => {
+    const done = isLearned(t), lane = laneOf(t.lane);
+    return `<button class="rm ${done ? 'learned' : ''}" data-go="${t.id}" style="--c:var(${done ? lane.v : '--subj'})">
+      <span class="l">${lane.ru}${done ? ' · пройдено' : ''}</span><span class="n">${t.es}</span><span class="f">${t.form}</span></button>`;
+  };
+  document.getElementById('roadmap').innerHTML = `<div class="roadmap">${T.filter(t => t.status === 'next').map(card).join('')}</div>`;
+}
+document.getElementById('roadmap').addEventListener('click', e => {
+  const b = e.target.closest('[data-go]'); if(!b) return;
+  const t = byId[b.dataset.go];
+  if(t.g && !showNext){ showNext = true; document.getElementById('showNext').checked = true; store.set('tiempos-show-next', true); render(); }
+  select(t.id, true, !!t.g);
+});
+
+/* ---------- legend ---------- */
+const LEG = [
+  ['<circle cx="9" cy="9" r="5.5" fill="var(--fact)"/>', 'событие, точка'],
+  ['<path d="M2 9 Q6 3 10 9 T18 9 T26 9" fill="none" stroke="var(--bgc)" stroke-width="2.4"/>', 'фон или привычка'],
+  ['<rect x="2" y="6" width="24" height="6" rx="3" fill="var(--proc)"/>', 'процесс в момент'],
+  ['<path d="M5 3 H2 V15 H5 M23 3 H26 V15 H23" fill="none" stroke="var(--ink)" stroke-width="2"/><rect x="6" y="6" width="16" height="6" rx="3" fill="var(--proc)"/>', 'процесс, весь отрезок'],
+  ['<rect x="2" y="6" width="22" height="6" rx="3" fill="var(--proc)"/><polyline points="16,0 12,8 16,9 12,18" fill="none" stroke="var(--fact)" stroke-width="2.2"/>', 'прерван событием'],
+  ['<line x1="2" y1="9" x2="20" y2="9" stroke="var(--plan)" stroke-width="2.4"/><polygon points="26,9 18,4.5 18,13.5" fill="var(--plan)"/>', 'план, взгляд вперёд']
+];
+document.getElementById('legend').innerHTML = LEG.map(([s, t]) => `<span><svg width="28" height="18" viewBox="0 0 28 18" aria-hidden="true">${s}</svg>${t}</span>`).join('');
+
+/* arrow marker for relation lines */
+function ensureDefs(){
+  const defs = el('defs', {}, svg);
+  const m = el('marker', {id:'relArrow', viewBox:'0 0 10 10', refX:8, refY:5, markerWidth:7, markerHeight:7, orient:'auto-start-reverse'}, defs);
+  el('path', {d:'M0,0 L10,5 L0,10 z', fill:'var(--ink)'}, m);
+}
+
+/* ---------- boot ---------- */
+const nextBox = document.getElementById('showNext');
+nextBox.checked = showNext;
+nextBox.addEventListener('change', () => {
+  showNext = nextBox.checked; store.set('tiempos-show-next', showNext);
+  if(!showNext && !isLearned(byId[selected])){ selected = 'indefinido'; focusOn = false; }
+  render(); renderDetail();
+});
+const fullRender = render;
+svg.addEventListener('click', e => { if(!e.target.closest('.tense')) clearFocus(); });
+window.addEventListener('scroll', hideTip, {passive:true});
+fullRender(); renderDetail(); renderRoadmap();
+if(document.fonts && document.fonts.ready) document.fonts.ready.then(fullRender);
+})();
+</script>
+</body>
+</html>
